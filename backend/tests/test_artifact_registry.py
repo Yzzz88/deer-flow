@@ -46,6 +46,10 @@ def test_generate_handle_format():
 @pytest.mark.parametrize(
     "url",
     [
+        "https://files.example/lesson.ppt",
+        "https://files.example/lesson.PPT",
+        "https://files.example/lesson.pptx",
+        "https://files.example/lesson.PPTX?token=signed&download=lesson.pdf#slide=3",
         "https://files.example/report.pdf?token=part.csvX",
         "https://files.example/report.pdf#section.md-more",
         "https://files.example/report.pdf?token=abc&download=copy.csvX#page=2",
@@ -139,6 +143,10 @@ def test_structured_url_keeps_literal_cjk_punctuation():
 @pytest.mark.parametrize(
     "url",
     [
+        "https://files.example/lesson.pptx/download",
+        "https://files.example/lesson.pptx.gz",
+        "https://files.example/lesson.pptxx",
+        "https://files.example/download?name=lesson.pptx",
         "https://files.example/report.pdf/download",
         "https://files.example/report.pdf.gz",
         "https://files.example/report.pdfx",
