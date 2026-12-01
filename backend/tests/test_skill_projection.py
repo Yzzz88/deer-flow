@@ -1455,3 +1455,24 @@ def test_distinct_projection_paths_can_hold_locks_in_parallel(tmp_path, projecti
         first.result(timeout=10)
         second.result(timeout=10)
     assert not projection_locks
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Exercises native Windows long directory paths")
+def test_category_staging_supports_long_windows_paths(tmp_path: Path):
+    from deerflow.skills.parser import parse_skill_file
+    from deerflow.skills.types import SkillCategory
+    from deerflow.utils.host_paths import extended_length_path
+
+    skill_file = _write_skill(tmp_path / "source", "lesson")
+    resource = skill_file.parent / "scripts" / "lesson.txt"
+    resource.parent.mkdir()
+    resource.write_text("lesson resource", encoding="utf-8")
+    skill = parse_skill_file(skill_file, SkillCategory.PUBLIC)
+    assert skill is not None
+    scope = tmp_path
+    while len(str(scope)) < 240:
+        scope /= "nested-skill-view"
+    root = scope / "public"
+    projection._replace_category(root, {Path("lesson"): skill}, {Path("lesson")})
+    assert (extended_length_path(root) / "lesson" / "scripts" / "lesson.txt").read_text(encoding="utf-8") == "lesson resource"
+    assert not list(extended_length_path(scope).glob(".public.projection-*"))

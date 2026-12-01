@@ -305,6 +305,8 @@ and changed links are repaired from the canonical skills on the next acquire;
 inode and timestamp drift on shared storage does not force a rebuild. Integrity
 checks read the projected files, so larger packages increase acquire-time read I/O.
 
+On native Windows, skill category staging uses extended-length host paths so long thread projection directories can be prepared; sandbox mount paths keep their ordinary spelling.
+
 Skill projection manifest saves preserve the original error or interruption even if temporary-file cleanup or its logging also fails. Manifest files retain their private filesystem permissions.
 
 ```
