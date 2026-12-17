@@ -133,6 +133,21 @@ def test_fallback_without_parameters(fallback_client):
     assert captured["url"] == "https://api.github.com/repos/owner/repo"
 
 
+def test_summary_fetches_contributors_once(fallback_client, monkeypatch):
+    client, _ = fallback_client
+    limits = []
+
+    def contributors(owner, repo, limit):
+        limits.append(limit)
+        return [{"login": "alice"}, {"login": "bob"}]
+
+    monkeypatch.setattr(client, "get_contributors", contributors)
+    summary = client.summarize_repo("owner", "repo")
+
+    assert summary["contributor_count"] == 2
+    assert limits == [100]
+
+
 def test_tree_asks_for_the_repository_head(file_content_client):
     client, captured = file_content_client
 
