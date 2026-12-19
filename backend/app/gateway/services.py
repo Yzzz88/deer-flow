@@ -124,7 +124,7 @@ from deerflow.trace_context import DEERFLOW_TRACE_METADATA_KEY, ensure_trace_con
 from deerflow.utils.assembly_io import run_assembly
 from deerflow.utils.file_io import await_drained
 from deerflow.utils.goal_objective import normalize_goal_objective
-from deerflow.utils.messages import IMPORTED_HISTORY_CHANNEL, IMPORTED_HISTORY_KEY, ORIGINAL_USER_CONTENT_KEY, UNTRUSTED_INPUT_KEY, is_synthetic_hint_metadata, message_to_text
+from deerflow.utils.messages import IMPORTED_HISTORY_CHANNEL, IMPORTED_HISTORY_KEY, INJECTED_USER_MESSAGE_ID_SUFFIX, ORIGINAL_USER_CONTENT_KEY, UNTRUSTED_INPUT_KEY, is_synthetic_hint_metadata, message_to_text
 from deerflow.utils.thread_id import validate_thread_id
 
 if TYPE_CHECKING:
@@ -987,7 +987,9 @@ def normalize_input(raw_input: dict[str, Any] | None, *, trusted_internal: bool 
 
     Delegates dict→message coercion to ``langchain_core.messages.utils.convert_to_messages``
     so that ``additional_kwargs`` (e.g. uploaded-file metadata — gh #3132), ``id``,
-    ``name``, and history roles (ai/tool) survive unchanged. System/developer
+    ``name``, and history roles (ai/tool) survive conversion. External IDs
+    ending in the reserved dynamic-context suffix (optionally followed by
+    tildes) gain one trailing tilde to avoid checkpoint collisions. System/developer
     messages require authenticated internal admission; ordinary API credentials
     (including admin and PAT callers) do not grant system-prompt authority. An earlier
     hand-rolled version only forwarded ``content`` and collapsed every role to
@@ -1036,6 +1038,13 @@ def normalize_input(raw_input: dict[str, Any] | None, *, trusted_internal: bool 
     messages = raw_input.get("messages")
     if messages is not None:
         converted = _normalize_input_messages(messages, location="input.messages", trusted_internal=trusted_internal)
+        if not trusted_internal:
+            # Escape new turn IDs before add_messages merges checkpoint history.
+            # Escape trailing tildes too, keeping "turn__user" and "turn__user~"
+            # distinct. State edits must still address existing IDs verbatim.
+            for index, message in enumerate(converted):
+                if message.id and message.id.rstrip("~").endswith(INJECTED_USER_MESSAGE_ID_SUFFIX):
+                    converted[index] = message.model_copy(update={"id": message.id + "~"})
         result = {**raw_input, "messages": converted}
     if not trusted_internal:
         if "delegations" in result:

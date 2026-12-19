@@ -209,6 +209,32 @@ def test_to_langgraph_stream_modes_maps_alias_and_deduplicates(raw, expected):
     assert to_langgraph_stream_modes(raw) == expected
 
 
+def test_external_message_ids_do_not_alias_dynamic_context_copies():
+    from unittest.mock import patch
+
+    from langgraph.graph.message import add_messages
+
+    from app.gateway.services import normalize_input, strip_server_owned_state_metadata
+    from deerflow.agents.middlewares.dynamic_context_middleware import DynamicContextMiddleware
+    from deerflow.runtime.events.message_identity import message_identity
+
+    raw = {"messages": [{"role": "user", "id": mid, "content": mid} for mid in ("turn", "turn__user", "turn__user~")]}
+    messages = normalize_input(raw)["messages"]
+    assert messages[0].id == "turn"
+    assert len({message_identity(m.model_dump()) for m in messages}) == 3
+    assert not any(m.id.endswith("__user") for m in messages)
+    assert normalize_input(raw)["messages"] == messages
+    assert normalize_input(raw, trusted_internal=True)["messages"][1].id == "turn__user"
+    assert strip_server_owned_state_metadata(raw)["messages"][1].id == "turn__user"
+
+    middleware = DynamicContextMiddleware(memory_enabled=False)
+    with patch.object(middleware, "_disabled_memory_removals", return_value=[]), patch.object(middleware, "_build_full_reminder", return_value=("date", None)):
+        update = middleware._inject({"messages": messages[:1]})
+    checkpoint = add_messages(messages[:1], update["messages"])
+    merged = add_messages(checkpoint, messages[1:])
+    assert [m.content for m in merged if m.type == "human"] == ["turn", "turn__user", "turn__user~"]
+
+
 def test_normalize_input_none():
     from app.gateway.services import normalize_input
 
