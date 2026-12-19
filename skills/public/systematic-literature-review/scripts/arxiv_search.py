@@ -26,7 +26,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
+from datetime import date
 from typing import Any
 
 # Namespace map for arXiv's Atom feed. arXiv extends Atom with its own
@@ -91,6 +93,14 @@ except ImportError:
 # --- Core query + parsing --------------------------------------------------
 
 
+def _submission_date(value: str) -> str:
+    if not re.fullmatch(r"[0-9]{4}(?:-[0-9]{2}-[0-9]{2}|[0-9]{4})", value):
+        raise ValueError(f"Expected YYYY-MM-DD or YYYYMMDD, got {value!r}")
+    digits = value.replace("-", "")
+    date(int(digits[:4]), int(digits[4:6]), int(digits[6:]))
+    return digits
+
+
 def _build_search_query(
     query: str,
     category: str | None,
@@ -114,11 +124,12 @@ def _build_search_query(
         parts = [f"all:{query}"]
     if category:
         parts.append(f"cat:{category}")
-    if start_date or end_date:
-        # arXiv date range format: [YYYYMMDDHHMM TO YYYYMMDDHHMM]
-        lo = (start_date or "19910101").replace("-", "") + "0000"
-        hi = (end_date or "29991231").replace("-", "") + "2359"
-        parts.append(f"submittedDate:[{lo} TO {hi}]")
+    if start_date is not None or end_date is not None:
+        lo = _submission_date(start_date) if start_date is not None else "19910101"
+        hi = _submission_date(end_date) if end_date is not None else "29991231"
+        if lo > hi:
+            raise ValueError("start_date must not be later than end_date")
+        parts.append(f"submittedDate:[{lo}0000 TO {hi}2359]")
     return " AND ".join(parts)
 
 
